@@ -1,5 +1,5 @@
 /* Fit Diary service worker: lets the app open offline and picks up updates when online. */
-const CACHE = 'fit-diary-v3';
+const CACHE = 'fit-diary-v4';
 const CORE = ['./', 'index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'];
 
 self.addEventListener('install', e => {
@@ -27,4 +27,27 @@ self.addEventListener('fetch', e => {
       return hit || net;
     }));
   }
+});
+
+// Morning reminder: shows the notification sent by the reminder job in your data repo.
+self.addEventListener('push', e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (err) { d = { body: e.data && e.data.text() }; }
+  e.waitUntil(self.registration.showNotification(d.title || 'Good morning, Jamie ☀️', {
+    body: d.body || 'Time for your daily check-in 💕',
+    icon: 'icons/icon-192.png',
+    badge: 'icons/badge-96.png',
+    tag: d.tag || 'fd-morning',
+    renotify: true,
+    vibrate: [80, 60, 80],
+    data: { url: d.url || './#daily' }
+  }));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const target = new URL((e.notification.data && e.notification.data.url) || './#daily', self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+    for (const c of list) { if (c.url.startsWith(self.registration.scope) && 'focus' in c) { c.navigate(target).catch(() => {}); return c.focus(); } }
+    return self.clients.openWindow(target);
+  }));
 });
